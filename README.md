@@ -1,73 +1,22 @@
-# hardwarecheckout-Team-6-
-generic hardware checkout page
+# Hardware Checkout (Team 6)
 
-A small hardware-as-a-service app. Users sign in, create or join a project, and check hardware sets in and out of a shared pool.
+A hardware-as-a-service web app. Users create an account, create or join a project, and check hardware sets in and out of a shared pool.
 
-- Frontend: React + Vite, React Router (`frontend/`)
-- Backend: Flask + PyMongo (`backend/`)
-- Database: MongoDB, database name `haas`, collections `users`, `projects`, `hardware`
+**Live app:** [hardwarecheckout-team-6.onrender.com](https://hardwarecheckout-team-6.onrender.com/)
 
-## Running it locally
+## Tech stack
 
-You need Python 3, Node, and a MongoDB connection string. Ask the team for the shared Atlas string, or run Mongo locally with Docker:
+- **Frontend:** React + Vite 
+- **Backend:** Flask + PyMongo, served with Gunicorn 
+- **Database:** MongoDB Atlas
+- **Hosting:** Render
 
-```bash
-docker run -d --name haas-mongo -p 27017:27017 -v haas-mongo-data:/data/db mongo:7
-```
+## Features
 
-### One-time setup
-
-Backend:
-
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-The copied `.env` already points at local Docker Mongo, so it works as is. To use the shared Atlas database instead, see "Using MongoDB Atlas" below. Then seed the hardware sets:
-
-```bash
-python seed.py
-```
-
-`seed.py` only creates the hardware sets if there are none, so it is safe to run against a shared database. It never wipes live checkouts unless you pass `--reset` on purpose. It also creates the unique indexes that make duplicate user IDs and project IDs fail with a 409.
-
-Frontend:
-
-```bash
-cd frontend
-npm install
-```
-
-On a Mac, port 5000 is taken by AirPlay Receiver, so run the backend on 5001 and tell the frontend where it is:
-
-```bash
-cp .env.example .env.local
-```
-
-That sets `VITE_API_URL=http://127.0.0.1:5001` (the file is gitignored).
-
-### Every time
-
-Terminal 1, backend:
-
-```bash
-cd backend
-source venv/bin/activate
-flask --app app run --port 5001
-```
-
-Terminal 2, frontend:
-
-```bash
-cd frontend
-npm run dev
-```
-
-Open the URL Vite prints (usually http://localhost:5173).
+- Sign up and log in (user IDs are encrypted and passwords are hashed before storage)
+- Create a project or join an existing one by its ID
+- Check hardware sets (HWSet1, HWSet2) in and out for a project
+- See each set's capacity, availability, and how much your project holds
 
 ## Using the app
 
@@ -85,60 +34,44 @@ Things that will trip you up:
 - Checking out more than is available, or checking in more than your project holds, is rejected with a message and changes nothing.
 - Hardware is shared by all projects: if project A holds 60 of HWSet1, project B can only see 40 available.
 
-## API
+## Running locally
 
-All routes are under `/api` and take and return JSON.
+You need Python 3, Node, and a MongoDB connection string.
 
-| Method | Route | Body | Result |
-|---|---|---|---|
-| POST | `/register` | `userid`, `password` | 201, or 409 if the user exists |
-| POST | `/login` | `userid`, `password` | user ID and project list, or 401 |
-| POST | `/projects` | `projectId`, `name`, `description`, `userid` | 201, or 409 if the ID exists |
-| POST | `/projects/join` | `projectId`, `userid` | joined, or 404 if no such project |
-| GET | `/projects/<projectId>` | none | project details and `hwCheckedOut` |
-| GET | `/hardware` | none | every set with `name`, `capacity`, `available` |
-| POST | `/hardware/checkout` | `projectId`, `hwName`, `qty` | updated, or 409 if not enough is available |
-| POST | `/hardware/checkin` | `projectId`, `hwName`, `qty` | updated, or 409 if the project does not hold that many |
-
-## How it fits together
-
-- `frontend/src/api.js` is the only file that talks to the backend. Pages call its functions and never build URLs themselves.
-- `App.jsx` holds the logged-in user, their project list and the selected project, and passes them down as props.
-- `backend/security.py` encrypts user IDs with a character shift plus a reversal before they are stored, and hashes passwords with Werkzeug. The plain user ID and password are never saved.
-- Checkout and check-in use a conditional Mongo update (`available >= qty`), so two people cannot check out the same units at the same moment.
-
-## Using MongoDB Atlas
-
-The app reads one setting, `MONGODB_URI`, so local Mongo and Atlas need no code changes.
-
-1. In Atlas, create a database user and copy the connection string from **Connect > Drivers**.
-2. Under **Network Access**, allow your IP. For Heroku, Atlas needs `0.0.0.0/0` because Heroku IPs change.
-3. Put the string in `backend/.env`, replacing `<user>` and `<password>`:
-
-```
-MONGODB_URI=mongodb+srv://<user>:<password>@<cluster-host>/?retryWrites=true&w=majority
-```
-
-4. Seed once for the whole team with `python seed.py`. Teammates sharing the database do not need to seed again.
-
-Never commit the real string. `.env` is gitignored, and `.env.example` only holds placeholders. Share the real string through a private channel, not the repo. A password with special characters such as `@` or `/` must be URL-encoded in the string.
-
-Everyone pointing at the same Atlas database shares the same users, projects and hardware counts, which is also how the deployed app will behave.
-
-## Deploying the backend to Heroku
-
-`backend/Procfile` and `gunicorn` in `requirements.txt` are already set up. Heroku builds from the repo root, so deploy the `backend/` folder as its own app:
+Backend:
 
 ```bash
-heroku create <app-name>
-heroku config:set MONGODB_URI='<atlas string>' CORS_ORIGINS='<hosted frontend url>' --app <app-name>
-git subtree push --prefix backend heroku main
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then set MONGODB_URI
+python seed.py              # first time only, creates the hardware sets
+flask --app app run --port 5001
 ```
 
-Check `https://<app-name>.herokuapp.com/api/hardware` returns the hardware JSON. For the frontend, build with `VITE_API_URL` set to the Heroku URL (`npm run build`) and host the `frontend/dist` folder on any static host. Single-page apps need that host to serve `index.html` for unknown paths.
+Frontend (in a second terminal):
 
-## Not done yet
+```bash
+cd frontend
+npm install
+cp .env.example .env.local  
+npm run dev
+```
 
-- Actually deploying to Heroku and hosting the frontend (the config for it is in place).
-- A shared Atlas database for the team.
-- Automated tests.
+Open the URL Vite prints (usually http://localhost:5173).
+
+## Deployment
+
+The app is deployed on Render: the backend as a Web Service (`backend/`, started with `gunicorn app:app`) and the frontend as a Static Site (`frontend/`, built with `npm run build`). Both redeploy automatically on every push to `main`.
+
+In Atlas, allow `0.0.0.0/0` under **Network Access**, since Render's IPs change. On Render's free tier the backend sleeps when idle, so the first request after a while can take up to a minute.
+
+## Environment variables
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `MONGODB_URI` | backend | MongoDB connection string |
+| `CORS_ORIGINS` | backend | Optional. Comma-separated frontend URLs allowed to call the API |
+| `VITE_API_URL` | frontend | URL of the backend API |
+
